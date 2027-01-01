@@ -1,0 +1,28 @@
+# Builds owl2gen.jar and attaches it to a GitHub release when the release is published.
+name: Attach jar to release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build and test
+        working-directory: backend
+        run: ./mvnw -B package -Papp
+      - name: Attach owl2gen.jar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" backend/target/owl2gen.jar --clobber
