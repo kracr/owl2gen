@@ -21,12 +21,13 @@
 		<!-- Patched build of upstream 2.6.5: fixes a reproducible NullPointerException in Openllet's own
 			 RETE rule engine (openllet.core.rules.rete.JoinCondition.test, triggered when property-chain
 			 axioms interact with someValuesFrom restrictions on densely-reused entities), a known, long-
-			 standing upstream defect (Galigator/openllet issue 39) with a one-line null-safety fix
-			 merged upstream in 2021 (pull request 60) but in no released version: 2.6.5 is the latest available. Built
-			 locally from the unmodified 2.6.5 source tree plus that one fix; see
+			 standing upstream defect (Galigator/openllet issue 39) fixed upstream in
+			 2021 (pull request 60) but in no released version: 2.6.5 is the latest available. patch1 used the same
+			 fix as upstream, which treats any two unknown literals as equal and can wrongly report INCONSISTENT;
+			 patch2 corrects that. Built locally from the unmodified 2.6.5 source tree plus our fix; see
 			 backend/openllet-patch-joincondition-npe.patch for the exact diff,
 			 and "Build the patched Openllet" in the README for the build steps. -->
-		<openllet.version>2.6.5-owl2gendl-patch1</openllet.version>
+		<openllet.version>2.6.5-owl2gendl-patch2</openllet.version>
 		<!-- net.sourceforge.owlapi:org.semanticweb.hermit is the official OWL-API-maintained HermiT build
 			 (distinct from the original com.hermit-reasoner group), versioned against the OWL API release
 			 it targets — this one against 5.x, matching owlapi.version above. Do not swap in a

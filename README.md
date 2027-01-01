@@ -113,11 +113,11 @@ If that happens, install Maven (e.g. `winget install Apache.Maven`) and use `mvn
 cd backend
 git clone -c core.autocrlf=false --depth 1 --branch 2.6.5 https://github.com/Galigator/openllet.git openllet-build
 git -C openllet-build apply ../openllet-patch-joincondition-npe.patch
-./mvnw -f openllet-build/pom.xml versions:set "-DnewVersion=2.6.5-owl2gendl-patch1" "-DgenerateBackupPoms=false" "-Denforcer.skip"
+./mvnw -f openllet-build/pom.xml versions:set "-DnewVersion=2.6.5-owl2gendl-patch2" "-DgenerateBackupPoms=false" "-Denforcer.skip"
 ./mvnw -f openllet-build/pom.xml install -pl module-owlapi -am "-DskipTests" "-Denforcer.skip"
 ```
 
-This installs Openllet `2.6.5-owl2gendl-patch1` in your local Maven repository (`~/.m2`), where the backend looks for
+This installs Openllet `2.6.5-owl2gendl-patch2` in your local Maven repository (`~/.m2`), where the backend looks for
 it. You can then delete `backend/openllet-build`. `-Denforcer.skip` is needed because Openllet's own build refuses
 Java 12 and newer.
 
@@ -126,12 +126,15 @@ Openllet 2.6.5 can crash with a `NullPointerException` in its rule engine when i
 known to exist (for example from `C SubClassOf d some string`) and so has no concrete term. OWL2Gen then can't verify
 an ontology that may be perfectly valid. This is
 [Openllet issue 39](https://github.com/Galigator/openllet/issues/39). The Openllet developers merged a fix in 2021, but
-2.6.5 (2019) is still the latest version on Maven Central. Our patch makes the same one-line change on top of 2.6.5.
-Because that build is not published, each machine has to build it once.
+2.6.5 (2019) is still the latest version on Maven Central. Because our patched build is not published either, each
+machine has to build it once.
 
-**Known issue in the patch.** It treats two missing terms as equal, although two unknown values need not be the same.
-In rare cases this makes Openllet report a consistent ontology as `INCONSISTENT`. If a result looks wrong, repeat the
-request with the same seed and `"reasoning": {"tier": "HERMIT"}` to get a second opinion.
+**Versions of the patch.** Results produced with OWL2Gen before this change used `patch1`.
+
+| Build | Two unknown data values |
+|---|---|
+| `2.6.5-owl2gendl-patch1` | Always treated as equal, like the 2021 Openllet fix. In rare cases it reports a consistent ontology as `INCONSISTENT`. |
+| `2.6.5-owl2gendl-patch2` (current) | Treated as equal only if they are the same value in the reasoner's model. |
 
 ### 2. Start the backend
 
@@ -219,7 +222,7 @@ List `KONCLUDE` in the fallback order only when the path is set.
 
 ## Troubleshooting
 
-- **`Could not find artifact ...openllet-owlapi:jar:2.6.5-owl2gendl-patch1`**: the patched Openllet isn't in your local
+- **`Could not find artifact ...openllet-owlapi:jar:2.6.5-owl2gendl-patch2`**: the patched Openllet isn't in your local
   Maven repository. Do [step 1](#1-build-the-patched-openllet-once).
 
 - **Frontend can't reach the backend / "Could not load construct catalog"**: confirm the backend is running
@@ -244,6 +247,9 @@ List `KONCLUDE` in the fallback order only when the path is set.
   `verification.profileGuaranteeSatisfied` in the result, or the "Requested EL" badge in the results view.
 - **EL mode covers only part of EL.** Existential restrictions are generated only on the right-hand side
   (`A ⊑ ∃r.B`), never on the left (`∃r.B ⊑ A`). Nested existentials and single-individual nominals are not generated.
+- **Reasoners can disagree on `HasKey`.** HermiT misses key violations that depend on a property chain, so it can report
+  an inconsistent ontology as `CONSISTENT`. Openllet can occasionally stop with an internal error on ontologies with
+  keys, which is reported as `NOT_VERIFIED_ERROR`. Don't treat either one as a check on the other for these ontologies.
 - **Fewer axioms than requested.** When no valid choice is left for a construct, its remaining axioms are skipped
   without a warning. Compare the counts in the downloaded ontology if exact numbers matter.
 
