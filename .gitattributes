@@ -1,3 +1,9 @@
 # These must keep LF endings: a CRLF checkout breaks the shell wrapper and can break git apply
 backend/mvnw text eol=lf
 *.patch text eol=lf
+backend/mvnw.cmd text eol=crlf
+
+# Maven checks these files against their checksums, so they must not be converted
+backend/openllet/maven-repo/** -text
+*.jar binary
+*.zip binary

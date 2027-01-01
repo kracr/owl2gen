@@ -12,7 +12,7 @@ import org.semanticweb.owlapi.reasoner.OWLReasoner;
 import openllet.owlapi.OpenlletReasonerFactory;
 
 /**
- * Guards the behaviour of the patched Openllet build (see {@code openllet-patch-joincondition-npe.patch}).
+ * Guards the behaviour of the patched Openllet build (see {@code backend/openllet/joincondition-npe.patch}).
  * Stock 2.6.5 throws a NullPointerException on the first ontology; {@code 2.6.5-owl2gendl-patch1} wrongly
  * calls it inconsistent, because it treats two unknown data values as equal.
  */

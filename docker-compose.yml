@@ -1,0 +1,6 @@
+services:
+  owl2gen:
+    build: .
+    image: owl2gen
+    ports:
+      - "127.0.0.1:8080:8080"

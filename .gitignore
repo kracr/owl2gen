@@ -37,8 +37,11 @@ node_modules/
 __pycache__/
 *.pyc
 
-# Openllet source cloned to build the patched version (see README)
+# Openllet checkout left over from the earlier manual setup
 backend/openllet-build/
+
+# The bundled Openllet is committed on purpose (see backend/openllet/README.md)
+!backend/openllet/**
 
 # Written by the backend at run time (reports committed earlier stay tracked)
 backend/diagnostics/

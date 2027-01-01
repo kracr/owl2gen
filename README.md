@@ -12,11 +12,13 @@ have genuine structural complexity rather than being repetitive or arbitrary.
 - [How it works](#how-it-works)
 - [Structure](#structure)
 - [Running](#running)
+- [Development](#development)
 - [Using the API directly](#using-the-api-directly)
 - [Configuration](#configuration)
 - [Troubleshooting](#troubleshooting)
 - [Known limitations](#known-limitations)
 - [Deferred / future work](#deferred--future-work)
+- [Licence](#licence)
 
 ## Screenshots
 
@@ -72,7 +74,7 @@ thesis/    Evaluation scripts, results and reference ontologies.
 ```
 
 The root-level `pom.xml`, `mvnw`, `src/` and `target/`, and the `.js`/`.jsx` files in `frontend/src`, belong to the
-2024 version of OWL2Gen. The steps below do not use them: run everything from `backend/` and `frontend/`.
+2024 version of OWL2Gen. The steps below do not use them.
 
 Backend package map (`backend/src/main/java/com/owl2gendl/`):
 
@@ -92,63 +94,70 @@ Backend package map (`backend/src/main/java/com/owl2gendl/`):
 
 ## Running
 
-The first run has three steps: build the patched Openllet (once per machine), start the backend, start the frontend.
+### Option 1: Download and run (recommended)
 
-### Requirements
+You need **Java 17 or newer**. To check, run `java -version`. If you don't have it, install it from
+[Adoptium](https://adoptium.net/).
 
-- **Git**
-- **JDK 17 or newer**
-- **Node 20.19+ or 22.12+**
-- **Internet access** on the first run, to download Openllet, Maven and the npm packages
+1. Download `owl2gen.jar` from the [latest release](https://github.com/kracr/owl2gen/releases/latest).
+2. In the folder you saved it to, run:
 
-You don't need to install Maven: the wrapper in `backend/` downloads it. The commands below are for macOS, Linux and
-Git Bash. In PowerShell, use `.\mvnw.cmd` in place of `./mvnw`.
+   ```
+   java -jar owl2gen.jar
+   ```
+3. Open <http://localhost:8080>.
 
-On Windows, the wrapper can fail to start if your user folder has a space in its name (e.g. `C:\Users\Jane Doe\`).
-If that happens, install Maven (e.g. `winget install Apache.Maven`) and use `mvn` instead.
+Press Ctrl+C to stop it. If port 8080 is already in use, pick another one, for example
+`java -jar owl2gen.jar --server.port=8081`, and open that port instead.
 
-### 1. Build the patched Openllet (once)
+### Option 2: Docker
+
+If you already use Docker, you don't need Java. In a clone of this repository, run:
 
 ```
-cd backend
-git clone -c core.autocrlf=false --depth 1 --branch 2.6.5 https://github.com/Galigator/openllet.git openllet-build
-git -C openllet-build apply ../openllet-patch-joincondition-npe.patch
-./mvnw -f openllet-build/pom.xml versions:set "-DnewVersion=2.6.5-owl2gendl-patch2" "-DgenerateBackupPoms=false" "-Denforcer.skip"
-./mvnw -f openllet-build/pom.xml install -pl module-owlapi -am "-DskipTests" "-Denforcer.skip"
+docker compose up --build
 ```
 
-This installs Openllet `2.6.5-owl2gendl-patch2` in your local Maven repository (`~/.m2`), where the backend looks for
-it. You can then delete `backend/openllet-build`. `-Denforcer.skip` is needed because Openllet's own build refuses
-Java 12 and newer.
+Then open <http://localhost:8080>. The first start takes a few minutes.
 
-**Why a patch is needed.** OWL2Gen uses Openllet to check that generated ontologies are consistent. The released
-Openllet 2.6.5 can crash with a `NullPointerException` in its rule engine when it compares a data value that is only
-known to exist (for example from `C SubClassOf d some string`) and so has no concrete term. OWL2Gen then can't verify
-an ontology that may be perfectly valid. This is
-[Openllet issue 39](https://github.com/Galigator/openllet/issues/39). The Openllet developers merged a fix in 2021, but
-2.6.5 (2019) is still the latest version on Maven Central. Because our patched build is not published either, each
-machine has to build it once.
+### Option 3: Build it from source
 
-**Versions of the patch.** Results produced with OWL2Gen before this change used `patch1`.
+You need **JDK 17 or newer** and an internet connection. Everything else is downloaded for you, including Maven and
+Node.
 
-| Build | Two unknown data values |
-|---|---|
-| `2.6.5-owl2gendl-patch1` | Always treated as equal, like the 2021 Openllet fix. In rare cases it reports a consistent ontology as `INCONSISTENT`. |
-| `2.6.5-owl2gendl-patch2` (current) | Treated as equal only if they are the same value in the reasoner's model. |
+On macOS, Linux or Git Bash:
 
-### 2. Start the backend
+```
+git clone https://github.com/kracr/owl2gen.git
+cd owl2gen/backend
+./mvnw package -Papp -DskipTests
+java -jar target/owl2gen.jar
+```
+
+In PowerShell:
+
+```
+git clone https://github.com/kracr/owl2gen.git
+cd owl2gen\backend
+.\mvnw.cmd package -Papp -DskipTests
+java -jar target\owl2gen.jar
+```
+
+Then open <http://localhost:8080>.
+
+## Development
+
+To work on the code, run the backend and the frontend separately, so that frontend changes show up straight away. This
+also needs **Node 20.19+ or 22.12+**. In PowerShell, use `.\mvnw.cmd` in place of `./mvnw`.
+
+Backend, on `http://localhost:8080`:
 
 ```
 cd backend
 ./mvnw spring-boot:run
 ```
 
-The API runs on `http://localhost:8080`, with Swagger UI at `/swagger-ui.html` and the OpenAPI description at
-`/v3/api-docs`. Run the tests with `./mvnw test`.
-
-### 3. Start the frontend
-
-In a second terminal:
+Frontend, in a second terminal, on `http://localhost:5173`:
 
 ```
 cd frontend
@@ -156,12 +165,29 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. Requests to `/api` are passed on to the backend. `npm run build` makes a production build
-in `frontend/dist`.
+Run the backend tests with `./mvnw test`. Swagger UI is at `http://localhost:8080/swagger-ui.html`, and the OpenAPI
+description is at `/v3/api-docs`.
+
+### The bundled Openllet
+
+OWL2Gen uses Openllet to check that generated ontologies are consistent. The released
+Openllet 2.6.5 can crash with a `NullPointerException` in its rule engine when it compares a data value that is only
+known to exist (for example from `C SubClassOf d some string`) and so has no concrete term. OWL2Gen then can't verify
+an ontology that may be perfectly valid. This is
+[Openllet issue 39](https://github.com/Galigator/openllet/issues/39). The Openllet developers merged a fix in 2021, but
+2.6.5 (2019) is still the latest version on Maven Central. So OWL2Gen includes its own corrected build, in
+[`backend/openllet`](backend/openllet/README.md).
+
+**Versions of the patch.** Results produced with OWL2Gen before January 2027 used `patch1`.
+
+| Build | Two unknown data values |
+|---|---|
+| `2.6.5-owl2gendl-patch1` | Always treated as equal, like the 2021 Openllet fix. In rare cases it reports a consistent ontology as `INCONSISTENT`. |
+| `2.6.5-owl2gendl-patch2` (current) | Treated as equal only if they are the same value in the reasoner's model. |
 
 ## Using the API directly
 
-The frontend is optional. With the backend running, start a job:
+You can also use OWL2Gen without the web interface. While it is running, start a job:
 
 ```
 curl -X POST http://localhost:8080/api/generations \
@@ -222,9 +248,11 @@ List `KONCLUDE` in the fallback order only when the path is set.
 
 ## Troubleshooting
 
-- **`Could not find artifact ...openllet-owlapi:jar:2.6.5-owl2gendl-patch2`**: the patched Openllet isn't in your local
-  Maven repository. Do [step 1](#1-build-the-patched-openllet-once).
-
+- **`UnsupportedClassVersionError` when starting the jar**: your Java is older than 17. Check with `java -version`.
+- **The page at `http://localhost:8080` shows an error, but the API works**: the jar was built without the web interface.
+  Build it with `-Papp`, as in [option 3](#option-3-build-it-from-source).
+- **`Port 8080 was already in use`**: another program uses the port. See
+  [option 1](#option-1-download-and-run-recommended) for how to change it.
 - **Frontend can't reach the backend / "Could not load construct catalog"**: confirm the backend is running
   on port 8080 and `frontend/vite.config.ts`'s dev proxy target matches.
 - **`NoClassDefFoundError` involving `org.jgrapht`**: if you add a JGraphT dependency back to the backend for
@@ -266,3 +294,9 @@ List `KONCLUDE` in the fallback order only when the path is set.
   three variants) but doesn't yet produce the "deep chain" shape its name implies.
 - A faster reasoning tier for EL. ELK was evaluated and dropped because its OWL API wrapper is incompatible with the
   OWL API version used here (see the comment in `backend/pom.xml`).
+
+## Licence
+
+OWL2Gen's own source code is under the [Apache License 2.0](LICENSE). The jar and the Docker image also contain
+third-party software, including a modified Openllet under the GNU AGPL 3.0. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
