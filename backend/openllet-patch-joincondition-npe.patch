@@ -1,27 +1,26 @@
 diff --git a/module-core/src/main/java/openllet/core/rules/rete/JoinCondition.java b/module-core/src/main/java/openllet/core/rules/rete/JoinCondition.java
-index 51c9fea..7626e17 100644
+index 51c9fea..01966ab 100644
 --- a/module-core/src/main/java/openllet/core/rules/rete/JoinCondition.java
 +++ b/module-core/src/main/java/openllet/core/rules/rete/JoinCondition.java
-@@ -6,6 +6,8 @@
+@@ -6,6 +6,7 @@
  
  package openllet.core.rules.rete;
  
-+import java.util.Objects;
-+
++import openllet.core.boxes.abox.Node;
  import openllet.core.rules.rete.NodeProvider.TokenNodeProvider;
  import openllet.core.rules.rete.NodeProvider.WMENodeProvider;
  
-@@ -23,7 +25,12 @@ public class JoinCondition implements FilterCondition
+@@ -23,7 +24,12 @@ public class JoinCondition implements FilterCondition
  	@Override
  	public boolean test(final WME wme, final Token token)
  	{
 -		return _wmeProvider.getNode(wme, token).getTerm().equals(_tokenProvider.getNode(wme, token).getTerm());
-+		// Upstream defect (Galigator/openllet#39): getTerm() can return null for an anonymous literal with
-+		// no value, and the original direct .equals() call throws NullPointerException in that case instead
-+		// of simply reporting a non-match. Objects.equals handles either side being null the same way a
-+		// missing term should be treated here -- as "does not join" -- matching the fix proposed in the
-+		// upstream issue but never merged as of openllet 2.6.5 (the latest release at time of patching).
-+		return Objects.equals(_wmeProvider.getNode(wme, token).getTerm(), _tokenProvider.getNode(wme, token).getTerm());
++		// OWL2Gen patch for a NullPointerException (Galigator/openllet#39). getTerm() is null for a literal that
++		// is only known to exist, e.g. one created by DataSomeValuesFrom. Two such literals may have different
++		// values, so they join only if they are the same node. Objects.equals, the upstream fix, joins any two.
++		final Node wmeNode = _wmeProvider.getNode(wme, token);
++		final Node tokenNode = _tokenProvider.getNode(wme, token);
++		return wmeNode == tokenNode || wmeNode.getTerm() != null && wmeNode.getTerm().equals(tokenNode.getTerm());
  	}
  
  	public WMENodeProvider getWME()

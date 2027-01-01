@@ -67,7 +67,7 @@ owl2gendl:
     # KONCLUDE, CUSTOM (the last two require konclude-executable / a registered CustomReasonerFactory bean,
     # respectively - see ReasonerTier's own doc comment).
     #
-    # KONCLUDE first, OPENLLET as fallback: chosen deliberately for this project's own reasoner-comparison
+    # KONCLUDE first, OPENLLET as fallback (opt-in, see below): chosen for this project's own reasoner-comparison
     # experiments, not because Konclude-first is faster here - real measurement on a hard generated case
     # (Chain topology, 758 axioms) showed the opposite at this stage: Konclude re-parses the whole ontology
     # from a fresh subprocess on every call with no in-memory state between the many short-lived intermediate
@@ -75,13 +75,18 @@ owl2gendl:
     # falling through to Openllet, making generation slower under this order than under OPENLLET alone. That
     # cost is accepted here because surfacing exactly this kind of per-reasoner divergence during generation -
     # not just at final verification - is the evaluation this ordering is set up to produce.
-    fallback-order: KONCLUDE,OPENLLET
+    #
+    # The shipped default is OPENLLET alone, so a fresh clone works without Konclude installed. To run the
+    # KONCLUDE-first comparison described above, set OWL2GENDL_REASONING_FALLBACK_ORDER=KONCLUDE,OPENLLET and
+    # the executable path below.
+    fallback-order: OPENLLET
 
     # Absolute path to the Konclude executable (e.g. Konclude.exe on Windows, or the Binaries/Konclude
     # launcher on Linux/macOS). Required only if KONCLUDE appears in fallback-order or is used as an explicit
     # per-request reasoner override. Left blank by default - selecting KONCLUDE without this set fails with a
-    # clear error rather than a confusing one.
-    konclude-executable: "D:/downloads/Konclude-v0.7.0-1135-Windows-x64-MSVC-Dynamic-Qt5.15.2/Konclude-v0.7.0-1135-Windows-x64-MSVC-Dynamic-Qt5.15.2/Binaries/Konclude.exe"
+    # clear error rather than a confusing one. Set it with the OWL2GENDL_REASONING_KONCLUDE_EXECUTABLE environment
+    # variable to keep machine-specific paths out of this file.
+    konclude-executable: ""
 
     # Worker threads Konclude uses per call (its -w flag). Omitting -w entirely defaults to effectively
     # single-threaded and is dramatically slower even on ontologies Konclude otherwise solves in well under a

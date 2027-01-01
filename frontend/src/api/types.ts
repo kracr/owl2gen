@@ -22,7 +22,7 @@ export interface Catalog {
 }
 
 /** Mirrors backend/src/main/java/com/owl2gendl/api/RequestValidator.MAX_TOTAL_REQUESTED_AXIOMS. */
-export const MAX_TOTAL_REQUESTED_AXIOMS = 5000
+export const MAX_TOTAL_REQUESTED_AXIOMS = 1_500_000
 
 export const TOPOLOGY_VARIANTS = ['CHAIN', 'BALANCED_TREE', 'UNIFORM_RANDOM', 'PREFERENTIAL'] as const
 export type TopologyVariant = (typeof TOPOLOGY_VARIANTS)[number]

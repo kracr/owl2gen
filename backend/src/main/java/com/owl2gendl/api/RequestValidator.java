@@ -27,7 +27,7 @@ import com.owl2gendl.topology.TopologyVariant;
 @Component
 public class RequestValidator {
 
-	public static final int MAX_TOTAL_REQUESTED_AXIOMS = 1_500_000; // TEMP: raised for PyGraft-comparison large-scale test, revert to 5000 after
+	public static final int MAX_TOTAL_REQUESTED_AXIOMS = 1_500_000;
 
 	public void validate(GenerationRequestDto request) {
 		for (String name : request.constructs().keySet()) {
