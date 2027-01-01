@@ -58,7 +58,8 @@ public class GenerationContextFactory {
 					config.hierarchyTargetDepth(), config.hierarchyBranchingFactor());
 			NestingStrategy nestingStrategy = new ProbabilisticNestingStrategy(
 					config.nestingMaxDepth(), config.nestingProbability(), targetProfile);
-			ConstraintTracker constraintTracker = new ConstraintTracker(constraintRuleRegistry.rules());
+			ConstraintTracker constraintTracker = new ConstraintTracker(constraintRuleRegistry.rules(),
+					targetProfile == TargetProfile.EL);
 
 			return new GenerationContext(manager, ontology, factory, prefixManager, pools, random,
 					hierarchyStrategy, nestingStrategy, constraintTracker, targetProfile);

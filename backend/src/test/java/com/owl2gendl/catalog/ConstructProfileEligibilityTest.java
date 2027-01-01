@@ -2,9 +2,7 @@ package com.owl2gendl.catalog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.util.EnumMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.Set;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -15,8 +13,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import com.owl2gendl.api.dto.EntityCountsDto;
 import com.owl2gendl.context.GenerationContext;
 import com.owl2gendl.context.GenerationContextFactory;
+import com.owl2gendl.generator.ConstructGeneratorRegistry;
 import com.owl2gendl.orchestration.EntityProvisioningService;
-import com.owl2gendl.orchestration.OntologyGenerationService;
+import com.owl2gendl.reasoning.TargetProfile;
 import com.owl2gendl.topology.TopologyConfig;
 import com.owl2gendl.topology.TopologyVariant;
 
@@ -41,20 +40,22 @@ class ConstructProfileEligibilityTest {
 	@Autowired
 	private EntityProvisioningService provisioningService;
 	@Autowired
-	private OntologyGenerationService generationService;
+	private ConstructGeneratorRegistry registry;
 
 	@ParameterizedTest
 	@EnumSource(ConstructId.class)
 	void elEligibleFlagMatchesTheAuthoritativeOwlApiElProfileChecker(ConstructId constructId) {
 		TopologyConfig noNesting = new TopologyConfig(TopologyVariant.UNIFORM_RANDOM, 4, 3, 0, 0.0);
-		GenerationContext ctx = contextFactory.create(11L, noNesting);
+		GenerationContext ctx = contextFactory.create(11L, noNesting, TargetProfile.EL);
 		// Generous seeding, same as AllConstructsCoverageTest, so every construct (including ones needing
 		// individuals or several distinct entities) has enough to generate a representative sample from.
 		provisioningService.seed(ctx, new EntityCountsDto(8, 5, 5, 8));
 
-		Map<ConstructId, Integer> requested = new EnumMap<>(ConstructId.class);
-		requested.put(constructId, 1);
-		generationService.generate(UUID.randomUUID(), ctx, requested, false);
+		// The generator is called directly because OntologyGenerationService refuses ineligible constructs for
+		// an EL target. The EL target matters: ObjectOneOf has an EL form and a DL form.
+		ctx.ontologyManager().addAxioms(ctx.ontology(), Set.copyOf(registry.get(constructId).generate(ctx, 1)));
+		ctx.ontology().getSignature().forEach(entity ->
+				ctx.ontologyManager().addAxiom(ctx.ontology(), ctx.dataFactory().getOWLDeclarationAxiom(entity)));
 
 		boolean actuallyElCompliant = new OWL2ELProfile().checkOntology(ctx.ontology()).isInProfile();
 

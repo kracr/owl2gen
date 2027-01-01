@@ -7,12 +7,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.owl2gendl.catalog.ConstructCategory;
 import com.owl2gendl.catalog.ConstructId;
+import com.owl2gendl.reasoning.TargetProfile;
 
 /**
  * Sequences the requested construct types before generation, per {@link ConstructOrderMode}. Only affects
@@ -33,6 +35,9 @@ public class ConstructOrderPlanner {
 
 	private static final List<ConstructId> DECLARATION_ORDER = List.of(ConstructId.values());
 
+	private static final Set<ConstructId> PROPERTY_EQUIVALENCES =
+			Set.of(ConstructId.EQUIVALENT_OBJECT_PROPERTY, ConstructId.EQUIVALENT_DATA_PROPERTY);
+
 	private final ConstructOrderMode mode;
 	private final List<ConstructCategory> categoryOrder;
 	private final List<ConstructId> customOrder;
@@ -47,6 +52,20 @@ public class ConstructOrderPlanner {
 				.map(ConstructCategory::valueOf).toList();
 		this.customOrder = customOrder.stream().map(String::trim).filter(s -> !s.isEmpty())
 				.map(ConstructId::valueOf).toList();
+	}
+
+	/**
+	 * As {@link #order(Map, Random)}, except that an EL run in the default mode generates property equivalences
+	 * after chains and sub-properties. Ten equivalences over six properties make all six equivalent, and then no
+	 * chain or sub-property axiom is possible any more. The other way round, both kinds fit.
+	 */
+	public List<ConstructId> order(Map<ConstructId, Integer> requestedCounts, Random random, TargetProfile targetProfile) {
+		List<ConstructId> ordered = order(requestedCounts, random);
+		if (mode != ConstructOrderMode.DEFAULT || targetProfile != TargetProfile.EL) {
+			return ordered;
+		}
+		return Stream.concat(ordered.stream().filter(id -> !PROPERTY_EQUIVALENCES.contains(id)),
+				ordered.stream().filter(PROPERTY_EQUIVALENCES::contains)).toList();
 	}
 
 	/** @return the requested construct types (only those with a positive count), in the configured order. */

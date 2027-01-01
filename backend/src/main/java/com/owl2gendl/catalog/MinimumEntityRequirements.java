@@ -21,12 +21,14 @@ public final class MinimumEntityRequirements {
 	private static final Map<ConstructId, EntityRequirement> OVERRIDES = Map.ofEntries(
 			// --- needs 2 distinct classes ---
 			Map.entry(ConstructId.OBJECT_INTERSECTION_OF, new EntityRequirement(2, 0, 0, 0)),
+			Map.entry(ConstructId.EXISTENTIAL_DEFINITION, new EntityRequirement(2, 1, 0, 0)),
 			Map.entry(ConstructId.OBJECT_UNION_OF, new EntityRequirement(2, 0, 0, 0)),
 			Map.entry(ConstructId.DISJOINT_WITH, new EntityRequirement(2, 0, 0, 0)),
 			Map.entry(ConstructId.EQUIVALENT_CLASSES, new EntityRequirement(2, 0, 0, 0)),
 			Map.entry(ConstructId.SUB_CLASS_OF, new EntityRequirement(2, 0, 0, 0)),
 			// --- needs 3 distinct classes ---
 			Map.entry(ConstructId.DISJOINT_UNION, new EntityRequirement(3, 0, 0, 0)),
+			Map.entry(ConstructId.INTERSECTION_SUB_CLASS_OF, new EntityRequirement(3, 0, 0, 0)),
 			Map.entry(ConstructId.ALL_DISJOINT_CLASSES, new EntityRequirement(3, 0, 0, 0)),
 			// --- needs 2 distinct object properties ---
 			Map.entry(ConstructId.EQUIVALENT_OBJECT_PROPERTY, new EntityRequirement(0, 2, 0, 0)),

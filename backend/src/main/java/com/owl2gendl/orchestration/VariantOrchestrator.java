@@ -3,7 +3,6 @@ package com.owl2gendl.orchestration;
 import java.time.Duration;
 import java.util.EnumMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -93,16 +92,17 @@ public class VariantOrchestrator {
 
 		GenerationContext ctx = null;
 		VerificationResult verification = null;
+		GenerationReport report = null;
 		for (int attempt = 0; attempt < maxInconsistentAttempts; attempt++) {
 			// Offset (not reuse) the seed per attempt: retrying with the exact same seed would deterministically
 			// reproduce the same inconsistent ontology every time, defeating the point of retrying.
 			Long attemptSeed = request.seed() != null ? request.seed() + attempt : null;
 			ctx = contextFactory.create(attemptSeed, config, targetProfile);
 			provisioningService.seed(ctx, request.entityCounts());
-			Set<ConstructId> dropped = generationService.generate(jobId, ctx, requestedCounts, Boolean.TRUE.equals(request.strictConsistency()));
-			if (!dropped.isEmpty()) {
+			report = generationService.generate(jobId, ctx, requestedCounts, Boolean.TRUE.equals(request.strictConsistency()));
+			if (!report.dropped().isEmpty()) {
 				log.warn("Dropped {} construct type(s) that couldn't produce a consistent batch after retries: {}",
-						dropped.size(), dropped);
+						report.dropped().size(), report.dropped());
 			}
 
 			verification = verificationService.verify(ctx.ontology(), reasonerTierOverride(request.reasoning()), timeout, targetProfile);
@@ -112,7 +112,7 @@ public class VariantOrchestrator {
 		}
 
 		MetricsReport metrics = metricsService.compute(ctx.ontology(), timeout);
-		outcome.markCompleted(ctx.ontology(), verification, metrics);
+		outcome.markCompleted(ctx.ontology(), verification, metrics, report.shortfalls());
 	}
 
 	private TopologyConfig toTopologyConfig(TopologyVariant variant, StructureConfigDto structure) {

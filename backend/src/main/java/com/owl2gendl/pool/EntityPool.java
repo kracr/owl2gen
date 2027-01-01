@@ -38,6 +38,10 @@ public abstract class EntityPool<T> {
 		this.attachmentStrategy = attachmentStrategy;
 	}
 
+	public AttachmentStrategy attachmentStrategy() {
+		return attachmentStrategy;
+	}
+
 	/** Creates and registers a new entity with a generic name, without marking it as used. */
 	public T mintNew() {
 		T entity = createNamed(namePrefix() + (++genericCounter));
@@ -56,6 +60,17 @@ public abstract class EntityPool<T> {
 				.filter(e -> usageCounts.getOrDefault(e, 0) < maxReuses)
 				.toList();
 		T chosen = reusable.isEmpty() ? mintNew() : attachmentStrategy.choose(reusable, e -> usageCounts.getOrDefault(e, 0), random);
+		usageCounts.merge(chosen, 1, Integer::sum);
+		return chosen;
+	}
+
+	/**
+	 * Returns an existing entity chosen uniformly at random, ignoring the attachment strategy, and marks it
+	 * used. For constrained choices where the strategy keeps proposing entities that are not allowed (Chain
+	 * always proposes the same one). Mints only if the pool is empty.
+	 */
+	public T pickUniform(Random random) {
+		T chosen = pool.isEmpty() ? mintNew() : pool.get(random.nextInt(pool.size()));
 		usageCounts.merge(chosen, 1, Integer::sum);
 		return chosen;
 	}

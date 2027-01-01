@@ -28,6 +28,8 @@ public class ConstraintRuleRegistry {
 			// A class requiring hasSelf via a property also declared Irreflexive is unsatisfiable — the
 			// same clash shape as Reflexive/Irreflexive above, just not on the property axiom itself.
 			new ClashRule(ConstructId.OBJECT_HAS_SELF, ConstructId.IRREFLEXIVE_PROPERTY),
+			// ∃r.B ⊑ ⊥ with a reflexive r forces B to be empty, because every B is related to itself.
+			new ClashRule(ConstructId.EXISTENTIAL_DISJOINTNESS, ConstructId.REFLEXIVE_PROPERTY),
 			// Asserting and negating the same (property, subject, object) triple is a direct contradiction.
 			new ClashRule(ConstructId.OBJECT_PROPERTY_ASSERTION, ConstructId.NEGATIVE_OBJECT_PROPERTY_ASSERTION));
 

@@ -9,10 +9,12 @@ import java.util.Map;
 import java.util.Set;
 
 import org.semanticweb.owlapi.model.OWLClass;
+import org.semanticweb.owlapi.model.OWLClassExpression;
 import org.semanticweb.owlapi.model.OWLDataProperty;
 import org.semanticweb.owlapi.model.OWLEntity;
 import org.semanticweb.owlapi.model.OWLNamedIndividual;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
+import org.semanticweb.owlapi.model.OWLOntology;
 
 import com.owl2gendl.catalog.ConstructId;
 
@@ -72,6 +74,9 @@ import com.owl2gendl.catalog.ConstructId;
  * (inverse is a well-defined, involutive operation) - so a new {@code InverseObjectProperties(a,b)} axiom
  * merges {@code a} into the equivalence group of every property already declared inverse of {@code b} (and
  * vice versa), the same way an explicit {@code EquivalentObjectProperty} axiom would.
+ *
+ * <p><b>Ranges and property chains in OWL 2 EL.</b> Only checked when generating for the EL profile; see
+ * {@link RangeChainTracker}.
  */
 public class ConstraintTracker {
 
@@ -91,8 +96,16 @@ public class ConstraintTracker {
 	private final Map<OWLObjectProperty, Set<OWLObjectProperty>> equivalentObjectPropertyGroups = new HashMap<>();
 	private final Map<OWLDataProperty, Set<OWLDataProperty>> equivalentDataPropertyGroups = new HashMap<>();
 
+	/** {@code null} unless the run targets OWL 2 EL: OWL 2 DL has no such restriction. */
+	private final RangeChainTracker elRangeChains;
+
 	public ConstraintTracker(List<ClashRule> rules) {
+		this(rules, false);
+	}
+
+	public ConstraintTracker(List<ClashRule> rules, boolean enforceElRestrictions) {
 		this.rules = rules;
+		this.elRangeChains = enforceElRestrictions ? new RangeChainTracker() : null;
 	}
 
 	/** True if applying {@code constructId} to this exact entity/tuple would not clash with what's already there. */
@@ -221,6 +234,76 @@ public class ConstraintTracker {
 		return true;
 	}
 
+	/** True if {@code ObjectPropertyRange(property, range)} keeps the ontology inside the target profile. */
+	public boolean canDeclareRange(OWLObjectProperty property, OWLClassExpression range) {
+		return elRangeChains == null || elRangeChains.canAddRange(property, range);
+	}
+
+	public void recordRange(OWLObjectProperty property, OWLClassExpression range) {
+		if (elRangeChains != null) {
+			elRangeChains.recordRange(property, range);
+		}
+	}
+
+	/** True if {@code first ∘ last ⊑ superProperty} keeps simplicity, regularity and the target profile intact. */
+	public boolean canDeclareChain(OWLObjectProperty first, OWLObjectProperty last, OWLObjectProperty superProperty) {
+		return !first.equals(superProperty) && !last.equals(superProperty)
+				&& eligibleForNonSimple(superProperty)
+				&& canAddChainOrder(first, superProperty)
+				&& canAddChainOrder(last, superProperty)
+				&& (elRangeChains == null || elRangeChains.canAddChain(first, last, superProperty));
+	}
+
+	public void recordChain(OWLObjectProperty first, OWLObjectProperty last, OWLObjectProperty superProperty) {
+		markNonSimple(superProperty);
+		recordChainOrder(first, superProperty);
+		recordChainOrder(last, superProperty);
+		if (elRangeChains != null) {
+			elRangeChains.recordChain(first, last, superProperty);
+		}
+	}
+
+	/**
+	 * True if {@code sub ⊑ superProperty} keeps simplicity, regularity and the target profile intact. A
+	 * non-simple {@code sub} makes {@code superProperty} and everything above it non-simple as well.
+	 */
+	public boolean canDeclareSubProperty(OWLObjectProperty sub, OWLObjectProperty superProperty) {
+		return canAddChainOrder(sub, superProperty)
+				&& (eligibleForSimpleRequired(sub) || eligibleForNonSimple(superProperty))
+				&& (elRangeChains == null || elRangeChains.canAddSubProperty(sub, superProperty));
+	}
+
+	public void recordSubProperty(OWLObjectProperty sub, OWLObjectProperty superProperty) {
+		recordChainOrder(sub, superProperty);
+		if (!eligibleForSimpleRequired(sub)) {
+			markNonSimple(superProperty);
+		}
+		if (elRangeChains != null) {
+			elRangeChains.recordSubProperty(sub, superProperty);
+		}
+	}
+
+	/** The range/chain part of declaring {@code a} and {@code b} equivalent; always true outside OWL 2 EL. */
+	public boolean rangesAllowEquivalence(OWLObjectProperty a, OWLObjectProperty b) {
+		return elRangeChains == null || elRangeChains.canAddEquivalence(a, b);
+	}
+
+	public void recordRangeEquivalence(OWLObjectProperty a, OWLObjectProperty b) {
+		if (elRangeChains != null) {
+			elRangeChains.recordEquivalence(a, b);
+		}
+	}
+
+	/**
+	 * Must be called after a batch is rolled back. Every other rule here only gets stricter when it remembers
+	 * axioms that are gone, but a range that no longer exists could make a chain look allowed when it isn't.
+	 */
+	public void axiomsRemovedFrom(OWLOntology ontology) {
+		if (elRangeChains != null) {
+			elRangeChains.rebuild(ontology);
+		}
+	}
+
 	public void recordChainOrder(OWLObjectProperty before, OWLObjectProperty after) {
 		chainOrderSuccessors.computeIfAbsent(before, key -> new HashSet<>()).add(after);
 		for (OWLObjectProperty invBefore : declaredInverses.getOrDefault(before, Set.of())) {
@@ -340,9 +423,9 @@ public class ConstraintTracker {
 	private boolean simplicityCompatible(OWLObjectProperty a, OWLObjectProperty b) {
 		boolean aNonSimple = equivalentGroupOf(a).stream().anyMatch(nonSimpleProperties::contains);
 		boolean bNonSimple = equivalentGroupOf(b).stream().anyMatch(nonSimpleProperties::contains);
-		boolean aSimpleRequired = equivalentGroupOf(a).stream().anyMatch(simpleRequiredProperties::contains);
-		boolean bSimpleRequired = equivalentGroupOf(b).stream().anyMatch(simpleRequiredProperties::contains);
-		return !((aNonSimple && bSimpleRequired) || (bNonSimple && aSimpleRequired));
+		// Non-simpleness also spreads to everything above the group, so the whole closure has to be free of
+		// simple-required properties, not just the group itself.
+		return !((aNonSimple && !eligibleForNonSimple(b)) || (bNonSimple && !eligibleForNonSimple(a)));
 	}
 
 	public boolean canMergeEquivalentObjectProperties(OWLObjectProperty a, OWLObjectProperty b) {
@@ -370,7 +453,7 @@ public class ConstraintTracker {
 		// Re-mark through the now-merged group so every member's status (and, transitively, its own declared
 		// inverses) is consistent, mirroring what markNonSimple/markSimpleRequired would do if called fresh.
 		if (nonSimple) {
-			merged.forEach(this::markNonSimple);
+			markNonSimple(a); // its closure already contains the whole merged group
 		}
 		if (simpleRequired) {
 			merged.forEach(this::markSimpleRequired);

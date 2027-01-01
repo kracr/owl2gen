@@ -20,6 +20,7 @@ import com.owl2gendl.api.dto.EntityCountsDto;
 import com.owl2gendl.api.dto.GenerationJobDto;
 import com.owl2gendl.api.dto.GenerationRequestDto;
 import com.owl2gendl.api.dto.OntologyGraphDto;
+import com.owl2gendl.api.dto.ShortfallDto;
 import com.owl2gendl.api.dto.VariantResultDto;
 import com.owl2gendl.catalog.ConstructId;
 import com.owl2gendl.graph.OntologyGraphBuilder;
@@ -148,6 +149,8 @@ public class GenerationJobController {
 	private VariantResultDto toVariantDto(TopologyVariant variant, VariantOutcome outcome) {
 		Long axiomCount = outcome.ontology() != null ? (long) outcome.ontology().getAxiomCount() : null;
 		return new VariantResultDto(variant.name(), outcome.status().name(), axiomCount, outcome.errorMessage(),
-				outcome.verification(), outcome.metrics());
+				outcome.verification(), outcome.metrics(), outcome.shortfalls().stream()
+						.map(s -> new ShortfallDto(s.construct().name(), s.construct().displayName(), s.requested(), s.generated()))
+						.toList());
 	}
 }

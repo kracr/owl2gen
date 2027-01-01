@@ -24,10 +24,14 @@ public class ReflexivePropertyGenerator implements ConstructGenerator {
 	public List<OWLAxiom> generate(GenerationContext ctx, int count) {
 		List<OWLAxiom> axioms = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
-			OWLObjectProperty property = ConstraintedPick.find(
+			OWLObjectProperty property = ConstraintedPick.find(ctx,
 					() -> ctx.pools().objectProperties().pick(ctx.random()),
+					() -> ctx.pools().objectProperties().pickUniform(ctx.random()),
 					p -> ctx.constraintTracker().canApply(id(), p));
 			if (property == null) {
+				if (ConstraintedPick.searchedEnough(ctx)) {
+					break;
+				}
 				continue; // no property currently eligible without clashing with an existing IrreflexiveProperty axiom
 			}
 			axioms.add(ctx.dataFactory().getOWLReflexiveObjectPropertyAxiom(property));

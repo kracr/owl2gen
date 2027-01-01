@@ -23,7 +23,10 @@ import com.owl2gendl.context.GenerationContextFactory;
 import com.owl2gendl.io.OntologyWriter;
 import com.owl2gendl.orchestration.EntityCountsResolver;
 import com.owl2gendl.orchestration.EntityProvisioningService;
+import com.owl2gendl.orchestration.GenerationReport;
 import com.owl2gendl.orchestration.OntologyGenerationService;
+import com.owl2gendl.reasoning.TargetProfile;
+import com.owl2gendl.topology.TopologyConfig;
 
 import jakarta.validation.Valid;
 
@@ -57,7 +60,8 @@ public class GenerationController {
 	public ResponseEntity<String> generate(@Valid @RequestBody GenerationRequestDto request,
 			@RequestParam(defaultValue = "RDFXML") String format) {
 		requestValidator.validate(request);
-		GenerationContext ctx = contextFactory.create(request.seed());
+		GenerationContext ctx = contextFactory.create(request.seed(), TopologyConfig.defaults(),
+				TargetProfile.resolve(request.targetProfile()));
 		Map<ConstructId, Integer> requestedCounts = new EnumMap<>(ConstructId.class);
 		request.constructs().forEach((name, count) -> requestedCounts.put(ConstructId.valueOf(name), count));
 		Set<ConstructId> selected = requestedCounts.keySet();
@@ -66,7 +70,7 @@ public class GenerationController {
 
 		// No real job/UUID exists on this dev-only synchronous path; a fresh id just scopes this one call's
 		// diagnostics directory, same as any other job would.
-		generationService.generate(UUID.randomUUID(), ctx, requestedCounts, Boolean.TRUE.equals(request.strictConsistency()));
+		GenerationReport report = generationService.generate(UUID.randomUUID(), ctx, requestedCounts, Boolean.TRUE.equals(request.strictConsistency()));
 
 		OntologyWriter.Format parsedFormat = OntologyWriter.parse(format);
 		String serialized = ontologyWriter.write(ctx.ontology(), parsedFormat);
@@ -76,6 +80,7 @@ public class GenerationController {
 				.header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"ontology." + ontologyWriter.fileExtension(parsedFormat) + "\"")
 				.header("X-Axiom-Count", String.valueOf(ctx.ontology().getAxiomCount()))
 				.header("X-Class-Count", String.valueOf(ctx.pools().classes().size()))
+				.header("X-Missing-Axiom-Count", String.valueOf(report.shortfalls().stream().mapToInt(s -> s.requested() - s.generated()).sum()))
 				.body(serialized);
 	}
 }

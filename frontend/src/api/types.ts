@@ -123,6 +123,14 @@ export interface MetricsReport {
   reasoning: ReasoningMetrics
 }
 
+/** A construct for which fewer axioms were generated than requested. */
+export interface Shortfall {
+  constructId: string
+  displayName: string
+  requested: number
+  generated: number
+}
+
 export interface VariantResult {
   variantId: TopologyVariant
   status: RunStatus
@@ -130,6 +138,7 @@ export interface VariantResult {
   errorMessage: string | null
   verification: VerificationResult | null
   metrics: MetricsReport | null
+  shortfalls: Shortfall[]
 }
 
 export interface GenerationJob {

@@ -44,7 +44,7 @@ have genuine structural complexity rather than being repetitive or arbitrary.
 
 ## How it works
 
-1. `GET /api/catalog` serves the full OWL2 construct catalog (64 constructs across 8 categories) from one
+1. `GET /api/catalog` serves the full OWL2 construct catalog (69 constructs across 8 categories) from one
    enum (`ConstructId`) — the frontend has no hardcoded construct list; it renders whatever the backend
    advertises.
 2. `POST /api/generations` takes entity counts, a construct → count map, structural parameters (hierarchy
@@ -54,7 +54,7 @@ have genuine structural complexity rather than being repetitive or arbitrary.
    depth/branching can only be realized through however many `SUB_CLASS_OF` axioms are actually requested in
    the construct/count map, so a high target paired with a low `SUB_CLASS_OF` count will fall well short of
    it — the results view reports achieved-vs-target for both.
-3. For each variant: entity pools are seeded, all 64 construct generators build real OWL API axioms by
+3. For each variant: entity pools are seeded, all 69 construct generators build real OWL API axioms by
    drawing from those pools (which entity gets reused is decided by the variant's **attachment strategy** —
    `UNIFORM_RANDOM`, `PREFERENTIAL`, `CHAIN`, or `BALANCED_TREE` — this is what makes "variants" produce
    genuinely different ontology shapes from the same construct/count selection, not just shuffled axioms), a
@@ -270,16 +270,16 @@ List `KONCLUDE` in the fallback order only when the path is set.
 
 ## Known limitations
 
-- **EL output is not always in OWL 2 EL.** Combining property chains with property ranges, or `ObjectHasSelf` with
-  transitive properties or chains, can break the profile's global restrictions. Check
-  `verification.profileGuaranteeSatisfied` in the result, or the "Requested EL" badge in the results view.
-- **EL mode covers only part of EL.** Existential restrictions are generated only on the right-hand side
-  (`A ⊑ ∃r.B`), never on the left (`∃r.B ⊑ A`). Nested existentials and single-individual nominals are not generated.
+- **Selecting every construct often gives an inconsistent ontology**, in EL mode too, because reflexive properties,
+  domains, ranges and disjointness axioms interact. Select fewer constructs, or set `strictConsistency`.
+- **DL output can still fall outside OWL 2 DL** in rare cases that combine property chains with inverse properties.
+  Check `verification.profileGuaranteeSatisfied`, or the "Requested DL" badge in the results view.
 - **Reasoners can disagree on `HasKey`.** HermiT misses key violations that depend on a property chain, so it can report
   an inconsistent ontology as `CONSISTENT`. Openllet can occasionally stop with an internal error on ontologies with
   keys, which is reported as `NOT_VERIFIED_ERROR`. Don't treat either one as a check on the other for these ontologies.
-- **Fewer axioms than requested.** When no valid choice is left for a construct, its remaining axioms are skipped
-  without a warning. Compare the counts in the downloaded ontology if exact numbers matter.
+- **Fewer axioms than requested.** When no valid, distinct choice is left for a construct, its remaining axioms are
+  skipped. The results view and the `shortfalls` field of each variant list what is missing. It mostly happens when
+  there are few properties for many property axioms: 20 object properties for 10 axioms of each kind is usually enough.
 
 ## Deferred / future work
 

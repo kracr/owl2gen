@@ -21,7 +21,7 @@ import static com.owl2gendl.catalog.ConstructCategory.OBJECT_PROPERTY_RESTRICTIO
  *
  * <p>{@code elEligible} marks constructs whose axiom shape is legal under the OWL 2 EL profile. This is a
  * hand-set best-effort classification, not the source of truth — {@code ConstructProfileEligibilityTest}
- * generates one real sample axiom per construct via its actual registered generator and checks it against
+ * generates one real sample axiom per construct for an EL target via its registered generator and checks it against
  * OWL API's authoritative {@code OWL2ELProfile} checker, failing loudly if this flag ever disagrees with it.
  */
 public enum ConstructId {
@@ -29,9 +29,10 @@ public enum ConstructId {
 	// --- Class expressions & enumerations ---
 	OBJECT_COMPLEMENT_OF(CLASS_EXPRESSION, "Object Complement Of", "The complement of a class expression.", true, false, false),
 	OBJECT_INTERSECTION_OF(CLASS_EXPRESSION, "Object Intersection Of", "The intersection of two or more class expressions.", true, false, true),
-	// elEligible=false: EL's nominal-class grammar permits exactly one individual, but this generator
-	// always uses two (see ObjectOneOfGenerator) — a real mismatch, not a hand-typed-table mistake.
-	OBJECT_ONE_OF(CLASS_EXPRESSION, "Object One Of", "An enumerated class of named individuals.", false, true, false),
+	INTERSECTION_SUB_CLASS_OF(CLASS_EXPRESSION, "Intersection Sub Class Of", "An intersection is a subclass of a class: A ⊓ B ⊑ C.", false, false, true),
+	// EL's nominal-class grammar permits exactly one individual, so ObjectOneOfGenerator uses one under an
+	// EL target and two otherwise.
+	OBJECT_ONE_OF(CLASS_EXPRESSION, "Object One Of", "An enumerated class of named individuals (a single individual in OWL 2 EL).", false, true, true),
 	OBJECT_UNION_OF(CLASS_EXPRESSION, "Object Union Of", "The union of two or more class expressions.", true, false, false),
 
 	// --- Class axioms ---
@@ -63,6 +64,10 @@ public enum ConstructId {
 	OBJECT_HAS_SELF(OBJECT_PROPERTY_RESTRICTION, "Object Has Self", "Restriction requiring self-relation via an object property.", true, false, true),
 	OBJECT_HAS_VALUE(OBJECT_PROPERTY_RESTRICTION, "Object Has Value", "Restriction requiring a specific individual as filler.", true, true, true),
 	OBJECT_SOME_VALUES_FROM(OBJECT_PROPERTY_RESTRICTION, "Object Some Values From", "Existential restriction along an object property.", true, false, true),
+	EXISTENTIAL_SUB_CLASS_OF(OBJECT_PROPERTY_RESTRICTION, "Existential Sub Class Of", "An existential restriction on the left-hand side: ∃r.B ⊑ A.", false, false, true),
+	EXISTENTIAL_DEFINITION(OBJECT_PROPERTY_RESTRICTION, "Existential Definition", "A class defined by a class and an existential restriction: A ≡ B ⊓ ∃r.C.", false, false, true),
+	EXISTENTIAL_TO_THING(OBJECT_PROPERTY_RESTRICTION, "Existential To Thing", "An existential restriction with owl:Thing as filler: A ⊑ ∃r.⊤.", false, false, true),
+	EXISTENTIAL_DISJOINTNESS(OBJECT_PROPERTY_RESTRICTION, "Existential Disjointness", "No instance has such a relation: ∃r.B ⊑ ⊥.", false, false, true),
 	OBJECT_MIN_CARDINALITY(OBJECT_PROPERTY_RESTRICTION, "Object Min Cardinality", "Unqualified minimum cardinality restriction.", true, false, false),
 	OBJECT_MAX_CARDINALITY(OBJECT_PROPERTY_RESTRICTION, "Object Max Cardinality", "Unqualified maximum cardinality restriction.", true, false, false),
 	OBJECT_EXACT_CARDINALITY(OBJECT_PROPERTY_RESTRICTION, "Object Exact Cardinality", "Unqualified exact cardinality restriction.", true, false, false),

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.Set;
@@ -58,9 +59,10 @@ class StrictConsistencyGenerationTest {
 		Map<ConstructId, Integer> requested = new EnumMap<>(ConstructId.class);
 		requested.put(ConstructId.CLASS_ASSERTION, 1);
 
-		Set<ConstructId> dropped = generationService.generate(UUID.randomUUID(), ctx, requested, true);
+		GenerationReport report = generationService.generate(UUID.randomUUID(), ctx, requested, true);
 
-		assertEquals(Set.of(ConstructId.CLASS_ASSERTION), dropped,
+		assertEquals(List.of(new GenerationReport.Shortfall(ConstructId.CLASS_ASSERTION, 1, 0)), report.shortfalls());
+		assertEquals(Set.of(ConstructId.CLASS_ASSERTION), report.dropped(),
 				"ClassAssertion(theOnlyClass, theOnlyIndividual) is unconditionally inconsistent here, so it must be dropped after retries");
 		assertFalse(ctx.ontology().containsAxiom(
 				ctx.dataFactory().getOWLClassAssertionAxiom(theOnlyClass, ctx.pools().individuals().all().get(0))),
@@ -78,9 +80,9 @@ class StrictConsistencyGenerationTest {
 		requested.put(ConstructId.SUB_CLASS_OF, 10);
 		requested.put(ConstructId.DISJOINT_WITH, 3);
 
-		Set<ConstructId> dropped = generationService.generate(UUID.randomUUID(), ctx, requested, true);
+		GenerationReport report = generationService.generate(UUID.randomUUID(), ctx, requested, true);
 
-		assertTrue(dropped.isEmpty(), "an ordinary, easily-satisfiable request should never need to drop anything");
+		assertTrue(report.dropped().isEmpty(), "an ordinary, easily-satisfiable request should never need to drop anything");
 		assertTrue(verificationService.checkConsistency(ctx.ontology(), Duration.ofSeconds(10)));
 	}
 }

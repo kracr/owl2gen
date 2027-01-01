@@ -27,10 +27,14 @@ public class ObjectHasSelfGenerator implements ConstructGenerator {
 		List<OWLAxiom> axioms = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
 			OWLClass subject = ctx.pools().classes().pick(ctx.random());
-			OWLObjectProperty property = ConstraintedPick.find(
+			OWLObjectProperty property = ConstraintedPick.find(ctx,
 					() -> ctx.pools().objectProperties().pick(ctx.random()),
+					() -> ctx.pools().objectProperties().pickUniform(ctx.random()),
 					p -> ctx.constraintTracker().canApply(id(), p) && ctx.constraintTracker().eligibleForSimpleRequired(p));
 			if (property == null) {
+				if (ConstraintedPick.searchedEnough(ctx)) {
+					break;
+				}
 				continue; // no property currently eligible without clashing with Irreflexive, or already non-simple
 			}
 			OWLClassExpression restriction = ctx.dataFactory().getOWLObjectHasSelf(property);

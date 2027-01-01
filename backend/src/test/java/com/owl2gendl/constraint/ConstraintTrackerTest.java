@@ -576,4 +576,36 @@ class ConstraintTrackerTest {
 		tracker2.markNonSimple(property);
 		assertFalse(tracker2.eligibleForSimpleRequired(property), "a non-simple property can't be used somewhere requiring simplicity");
 	}
+
+	@Test
+	void aNonSimpleSubPropertyMakesItsSuperPropertyNonSimple() {
+		// The sub-property axiom can come after the transitivity axiom, so the status has to spread at that point.
+		OWLDataFactory factory = OWLManager.getOWLDataFactory();
+		OWLObjectProperty transitive = factory.getOWLObjectProperty(IRI.create("urn:test#transitive"));
+		OWLObjectProperty above = factory.getOWLObjectProperty(IRI.create("urn:test#above"));
+
+		ConstraintTracker tracker = new ConstraintTracker(List.of());
+		tracker.markNonSimple(transitive);
+		tracker.recordSubProperty(transitive, above);
+		assertFalse(tracker.eligibleForSimpleRequired(above));
+
+		ConstraintTracker tracker2 = new ConstraintTracker(List.of());
+		tracker2.markNonSimple(transitive);
+		tracker2.markSimpleRequired(above);
+		assertFalse(tracker2.canDeclareSubProperty(transitive, above));
+		assertFalse(tracker2.canMergeEquivalentObjectProperties(transitive, above));
+	}
+
+	@Test
+	void rangesAndChainsAreOnlyRestrictedForEl() {
+		OWLDataFactory factory = OWLManager.getOWLDataFactory();
+		OWLObjectProperty first = factory.getOWLObjectProperty(IRI.create("urn:test#first"));
+		OWLObjectProperty last = factory.getOWLObjectProperty(IRI.create("urn:test#last"));
+		OWLObjectProperty whole = factory.getOWLObjectProperty(IRI.create("urn:test#whole"));
+		for (boolean el : new boolean[] {true, false}) {
+			ConstraintTracker tracker = new ConstraintTracker(List.of(), el);
+			tracker.recordRange(whole, factory.getOWLClass(IRI.create("urn:test#C")));
+			assertEquals(!el, tracker.canDeclareChain(first, last, whole));
+		}
+	}
 }

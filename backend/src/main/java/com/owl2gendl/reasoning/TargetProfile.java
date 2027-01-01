@@ -2,7 +2,7 @@ package com.owl2gendl.reasoning;
 
 /**
  * A profile a user can request generation be restricted to. {@code DL} means today's unrestricted behavior
- * (all 67 catalog constructs available) — it is the default when no profile is specified. {@code EL} is
+ * (all catalog constructs available) — it is the default when no profile is specified. {@code EL} is
  * enforced end-to-end: construct selection (via {@link com.owl2gendl.catalog.ConstructId#elEligible()}),
  * generation-time nesting/datatype restrictions, and post-generation verification against OWL API's
  * authoritative {@code OWL2ELProfile} checker. QL and RL are deliberately not offered yet — both have

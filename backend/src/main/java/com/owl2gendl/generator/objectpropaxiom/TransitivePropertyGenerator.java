@@ -24,10 +24,14 @@ public class TransitivePropertyGenerator implements ConstructGenerator {
 	public List<OWLAxiom> generate(GenerationContext ctx, int count) {
 		List<OWLAxiom> axioms = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
-			OWLObjectProperty property = ConstraintedPick.find(
+			OWLObjectProperty property = ConstraintedPick.find(ctx,
 					() -> ctx.pools().objectProperties().pick(ctx.random()),
+					() -> ctx.pools().objectProperties().pickUniform(ctx.random()),
 					p -> ctx.constraintTracker().eligibleForNonSimple(p));
 			if (property == null) {
+				if (ConstraintedPick.searchedEnough(ctx)) {
+					break;
+				}
 				continue; // every currently-eligible property is already required to stay simple elsewhere
 			}
 			axioms.add(ctx.dataFactory().getOWLTransitiveObjectPropertyAxiom(property));

@@ -49,10 +49,8 @@ class AllConstructsCoverageTest {
 
 	@Test
 	void catalogHasExactlyTheExpectedNumberOfConstructs() {
-		// 67 minus the 3 redundant declaration constructs (Class/Object Property/Data Property Declaration)
-		// removed because they silently minted extra entities beyond the Entity Pool counts, duplicating what
-		// those top-level counts already control - see EntityProvisioningService.
-		assertEquals(64, catalog.all().size());
+		// Declarations are not constructs: the entity counts already control them (see EntityProvisioningService).
+		assertEquals(69, catalog.all().size());
 	}
 
 	@ParameterizedTest

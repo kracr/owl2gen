@@ -29,18 +29,22 @@ public class SubObjectPropertyOfGenerator implements ConstructGenerator {
 			// Shares the chain-order graph with PropertyChainAxiomGenerator - a plain sub-property edge can
 			// combine with existing chain edges to close a cycle just as easily as two chain edges can, and
 			// the OWL API's regularity check rejects the whole ontology either way.
-			OWLObjectProperty[] pair = ConstraintedPick.find(
+			OWLObjectProperty[] pair = ConstraintedPick.find(ctx,
 					() -> {
 						OWLObjectProperty sub = properties.pick(ctx.random());
 						OWLObjectProperty sup = properties.pickDifferentFrom(ctx.random(), sub);
 						return new OWLObjectProperty[] {sub, sup};
 					},
-					p -> ctx.constraintTracker().canAddChainOrder(p[0], p[1]));
+					() -> new OWLObjectProperty[] {properties.pickUniform(ctx.random()), properties.pickUniform(ctx.random())},
+					p -> ctx.constraintTracker().canDeclareSubProperty(p[0], p[1]));
 			if (pair == null) {
-				continue; // no sub/super-property pair currently keeps the chain hierarchy regular
+				if (ConstraintedPick.searchedEnough(ctx)) {
+					break;
+				}
+				continue; // no sub/super-property pair currently keeps the property hierarchy valid
 			}
 			axioms.add(ctx.dataFactory().getOWLSubObjectPropertyOfAxiom(pair[0], pair[1]));
-			ctx.constraintTracker().recordChainOrder(pair[0], pair[1]);
+			ctx.constraintTracker().recordSubProperty(pair[0], pair[1]);
 		}
 		return axioms;
 	}

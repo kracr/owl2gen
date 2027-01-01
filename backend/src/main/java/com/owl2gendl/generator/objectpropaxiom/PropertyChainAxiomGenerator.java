@@ -19,7 +19,8 @@ import com.owl2gendl.pool.ObjectPropertyPool;
  * restrictions, ObjectHasSelf, Irreflexive, Asymmetric, Functional, DisjointObjectProperties). OWL 2 DL also
  * requires the overall chain hierarchy to be "regular" (acyclic under a strict order) - both factors must be
  * addable as predecessors of the super-property without closing a cycle with any chain/sub-property edge
- * recorded so far, or the OWL API's own profile checker rejects the whole ontology.
+ * recorded so far, or the OWL API's own profile checker rejects the whole ontology. OWL 2 EL adds a restriction on
+ * the ranges of {@code superProperty} and {@code propertyB}.
  */
 @Component
 public class PropertyChainAxiomGenerator implements ConstructGenerator {
@@ -34,27 +35,27 @@ public class PropertyChainAxiomGenerator implements ConstructGenerator {
 		ObjectPropertyPool properties = ctx.pools().objectProperties();
 		List<OWLAxiom> axioms = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
-			OWLObjectProperty[] picked = ConstraintedPick.find(
+			OWLObjectProperty[] picked = ConstraintedPick.find(ctx,
 					() -> {
 						OWLObjectProperty first = properties.pick(ctx.random());
 						OWLObjectProperty second = properties.pick(ctx.random());
 						OWLObjectProperty superProperty = properties.pickDifferentFrom(ctx.random(), first);
 						return new OWLObjectProperty[] {first, second, superProperty};
 					},
-					p -> !p[1].equals(p[2])
-							&& ctx.constraintTracker().eligibleForNonSimple(p[2])
-							&& ctx.constraintTracker().canAddChainOrder(p[0], p[2])
-							&& ctx.constraintTracker().canAddChainOrder(p[1], p[2]));
+					() -> new OWLObjectProperty[] {properties.pickUniform(ctx.random()),
+							properties.pickUniform(ctx.random()), properties.pickUniform(ctx.random())},
+					p -> ctx.constraintTracker().canDeclareChain(p[0], p[1], p[2]));
 			if (picked == null) {
+				if (ConstraintedPick.searchedEnough(ctx)) {
+					break;
+				}
 				continue; // no factor/super-property combination keeps both simplicity and chain regularity intact
 			}
 			OWLObjectProperty first = picked[0];
 			OWLObjectProperty second = picked[1];
 			OWLObjectProperty superProperty = picked[2];
 			axioms.add(ctx.dataFactory().getOWLSubPropertyChainOfAxiom(List.of(first, second), superProperty));
-			ctx.constraintTracker().markNonSimple(superProperty);
-			ctx.constraintTracker().recordChainOrder(first, superProperty);
-			ctx.constraintTracker().recordChainOrder(second, superProperty);
+			ctx.constraintTracker().recordChain(first, second, superProperty);
 		}
 		return axioms;
 	}

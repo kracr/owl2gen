@@ -1,6 +1,7 @@
 package com.owl2gendl.orchestration;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -8,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import org.semanticweb.owlapi.model.OWLAxiom;
 import org.semanticweb.owlapi.model.OWLDeclarationAxiom;
@@ -19,10 +21,13 @@ import com.owl2gendl.catalog.ConstructId;
 import com.owl2gendl.context.GenerationContext;
 import com.owl2gendl.generation.ConstructOrderPlanner;
 import com.owl2gendl.generator.ConstructGeneratorRegistry;
+import com.owl2gendl.orchestration.GenerationReport.Shortfall;
 import com.owl2gendl.reasoning.BatchCheckOutcome;
 import com.owl2gendl.reasoning.BatchDiagnosticService;
 import com.owl2gendl.reasoning.TargetProfile;
 import com.owl2gendl.reasoning.VerificationService;
+import com.owl2gendl.topology.AttachmentStrategy;
+import com.owl2gendl.topology.UniformRandomAttachment;
 
 /**
  * Core generation loop: for each requested construct/count, ask the registry for its generator and add the
@@ -68,6 +73,8 @@ import com.owl2gendl.reasoning.VerificationService;
 @Service
 public class OntologyGenerationService {
 
+	private static final int MAX_ROUNDS_WITHOUT_PROGRESS = 20;
+
 	private final int maxBatchRetryAttempts;
 	private final Duration intermediateCheckTimeout;
 
@@ -88,52 +95,104 @@ public class OntologyGenerationService {
 		this.intermediateCheckTimeout = Duration.ofSeconds(intermediateCheckTimeoutSeconds);
 	}
 
-	/** @return the construct types dropped because no consistent batch could be produced for them (always
-	 *  empty when {@code strictConsistency} is {@code false}). */
-	public Set<ConstructId> generate(UUID jobId, GenerationContext ctx, Map<ConstructId, Integer> requestedCounts,
+	/** Generates the requested axioms and reports whatever could not be delivered. */
+	public GenerationReport generate(UUID jobId, GenerationContext ctx, Map<ConstructId, Integer> requestedCounts,
 			boolean strictConsistency) {
-		Set<ConstructId> dropped = strictConsistency
+		GenerationReport report = strictConsistency
 				? generateWithConsistencyChecking(jobId, ctx, requestedCounts)
 				: generateFast(ctx, requestedCounts);
 		addMissingDeclarations(ctx);
-		return dropped;
+		return report;
 	}
 
-	private Set<ConstructId> generateFast(GenerationContext ctx, Map<ConstructId, Integer> requestedCounts) {
+	private GenerationReport generateFast(GenerationContext ctx, Map<ConstructId, Integer> requestedCounts) {
 		Set<OWLAxiom> allAxioms = new HashSet<>();
-		for (ConstructId id : orderPlanner.order(requestedCounts, ctx.random())) {
+		List<Shortfall> shortfalls = new ArrayList<>();
+		for (ConstructId id : orderPlanner.order(requestedCounts, ctx.random(), ctx.targetProfile())) {
 			checkElEligibility(ctx, id);
-			allAxioms.addAll(registry.get(id).generate(ctx, requestedCounts.get(id)));
+			int count = requestedCounts.get(id);
+			Set<OWLAxiom> batch = generateBatch(ctx, id, count, allAxioms::contains);
+			allAxioms.addAll(batch);
+			recordShortfall(shortfalls, id, count, batch.size());
 		}
 		addAxioms(ctx, allAxioms);
-		return Set.of();
+		return new GenerationReport(Set.of(), shortfalls);
 	}
 
-	private Set<ConstructId> generateWithConsistencyChecking(UUID jobId, GenerationContext ctx,
+	private GenerationReport generateWithConsistencyChecking(UUID jobId, GenerationContext ctx,
 			Map<ConstructId, Integer> requestedCounts) {
 		Set<ConstructId> dropped = new LinkedHashSet<>();
-		for (ConstructId id : orderPlanner.order(requestedCounts, ctx.random())) {
+		List<Shortfall> shortfalls = new ArrayList<>();
+		for (ConstructId id : orderPlanner.order(requestedCounts, ctx.random(), ctx.targetProfile())) {
 			checkElEligibility(ctx, id);
 			int count = requestedCounts.get(id);
 
 			boolean accepted = false;
 			for (int attempt = 0; attempt < maxBatchRetryAttempts; attempt++) {
-				List<OWLAxiom> batch = registry.get(id).generate(ctx, count);
+				Set<OWLAxiom> batch = generateBatch(ctx, id, count, ctx.ontology()::containsAxiom);
 				addAxioms(ctx, batch);
 				BatchCheckOutcome outcome = verificationService.checkConsistencyWithFallback(ctx.ontology(), intermediateCheckTimeout);
 				boolean isFinalAttempt = attempt == maxBatchRetryAttempts - 1;
 				diagnosticService.recordIfNotable(jobId, id, attempt, !outcome.keepBatch() && isFinalAttempt, outcome, ctx.ontology());
 				if (outcome.keepBatch()) {
 					accepted = true;
+					recordShortfall(shortfalls, id, count, batch.size());
 					break;
 				}
 				removeAxioms(ctx, batch);
+				ctx.constraintTracker().axiomsRemovedFrom(ctx.ontology());
 			}
 			if (!accepted) {
 				dropped.add(id);
+				recordShortfall(shortfalls, id, count, 0);
 			}
 		}
-		return dropped;
+		return new GenerationReport(dropped, shortfalls);
+	}
+
+	/**
+	 * One construct's axioms, without those already present. A generator can return fewer than asked for:
+	 * it skips an axiom when it finds no valid choice, and the same axiom can be drawn twice. For an EL target
+	 * the missing ones are asked for again until a few rounds in a row add nothing. If the topology's attachment
+	 * strategy itself is the obstacle (Chain proposes the same entity every time, so ten domain axioms would
+	 * collapse into one), those rounds pick entities uniformly instead. DL runs take the first result, so that a
+	 * seed keeps producing the ontology it always has.
+	 */
+	private Set<OWLAxiom> generateBatch(GenerationContext ctx, ConstructId id, int count, Predicate<OWLAxiom> alreadyPresent) {
+		Set<OWLAxiom> batch = new LinkedHashSet<>();
+		addNew(batch, registry.get(id).generate(ctx, count), alreadyPresent);
+		if (ctx.targetProfile() != TargetProfile.EL || batch.size() >= count) {
+			return batch;
+		}
+		AttachmentStrategy topologyStrategy = ctx.pools().classes().attachmentStrategy();
+		try {
+			int roundsWithoutProgress = 0;
+			while (batch.size() < count && roundsWithoutProgress < MAX_ROUNDS_WITHOUT_PROGRESS) {
+				if (roundsWithoutProgress > 0) {
+					ctx.pools().applyAttachmentStrategy(new UniformRandomAttachment());
+				}
+				List<OWLAxiom> more = registry.get(id).generate(ctx, count - batch.size());
+				if (more.isEmpty() && roundsWithoutProgress > 0) {
+					break; // no valid choice left at all, as opposed to drawing axioms that are already there
+				}
+				roundsWithoutProgress = addNew(batch, more, alreadyPresent) ? 0 : roundsWithoutProgress + 1;
+			}
+		} finally {
+			ctx.pools().applyAttachmentStrategy(topologyStrategy);
+		}
+		return batch;
+	}
+
+	private boolean addNew(Set<OWLAxiom> batch, List<OWLAxiom> generated, Predicate<OWLAxiom> alreadyPresent) {
+		int before = batch.size();
+		generated.stream().filter(alreadyPresent.negate()).forEach(batch::add);
+		return batch.size() > before;
+	}
+
+	private void recordShortfall(List<Shortfall> shortfalls, ConstructId id, int requested, int generated) {
+		if (generated < requested) {
+			shortfalls.add(new Shortfall(id, requested, generated));
+		}
 	}
 
 	private void checkElEligibility(GenerationContext ctx, ConstructId id) {

@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Divider, Group, Select, SimpleGrid, Text, Title } from '@mantine/core'
+import { Alert, Badge, Button, Card, Divider, Group, Select, SimpleGrid, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 import { ontologyDownloadUrl } from '../api/generationApi'
 import { OUTPUT_FORMATS, type OutputFormat, type VariantResult } from '../api/types'
@@ -55,7 +55,7 @@ export function VariantResultCard({ jobId, result }: { jobId: string; result: Va
     )
   }
 
-  const { verification, metrics } = result
+  const { verification, metrics, shortfalls } = result
 
   return (
     <Card withBorder padding="md">
@@ -82,6 +82,19 @@ export function VariantResultCard({ jobId, result }: { jobId: string; result: Va
         >
           Requested {verification.requestedProfile}: {verification.profileGuaranteeSatisfied ? 'satisfied' : 'NOT satisfied'}
         </Badge>
+      )}
+
+      {shortfalls.length > 0 && (
+        <Alert color="yellow" title="Fewer axioms than requested" mb="sm">
+          <Text size="xs" mb={4}>
+            No further valid, distinct axioms were found for these constructs. Adding more entities usually helps.
+          </Text>
+          {shortfalls.map((s) => (
+            <Text size="xs" key={s.constructId}>
+              {s.displayName}: {s.generated} of {s.requested}
+            </Text>
+          ))}
+        </Alert>
       )}
 
       {metrics && (

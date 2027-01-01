@@ -33,17 +33,22 @@ public class EquivalentObjectPropertyGenerator implements ConstructGenerator {
 		ObjectPropertyPool properties = ctx.pools().objectProperties();
 		List<OWLAxiom> axioms = new ArrayList<>(count);
 		for (int i = 0; i < count; i++) {
-			OWLObjectProperty[] pair = ConstraintedPick.find(
+			OWLObjectProperty[] pair = ConstraintedPick.find(ctx,
 					() -> {
 						OWLObjectProperty a = properties.pick(ctx.random());
 						OWLObjectProperty b = properties.pickDifferentFrom(ctx.random(), a);
 						return new OWLObjectProperty[] {a, b};
 					},
-					p -> ctx.constraintTracker().canApply(id(), p[0], p[1])
+					() -> new OWLObjectProperty[] {properties.pickUniform(ctx.random()), properties.pickUniform(ctx.random())},
+					p -> !p[0].equals(p[1]) && ctx.constraintTracker().canApply(id(), p[0], p[1])
 							&& ctx.constraintTracker().canAddChainOrder(p[0], p[1])
 							&& ctx.constraintTracker().canAddChainOrder(p[1], p[0])
-							&& ctx.constraintTracker().canMergeEquivalentObjectProperties(p[0], p[1]));
+							&& ctx.constraintTracker().canMergeEquivalentObjectProperties(p[0], p[1])
+							&& ctx.constraintTracker().rangesAllowEquivalence(p[0], p[1]));
 			if (pair == null) {
+				if (ConstraintedPick.searchedEnough(ctx)) {
+					break;
+				}
 				continue; // no pair currently eligible without clashing with ObjectPropertyDisjointWith or closing a chain cycle
 			}
 			axioms.add(ctx.dataFactory().getOWLEquivalentObjectPropertiesAxiom(pair[0], pair[1]));
@@ -51,6 +56,7 @@ public class EquivalentObjectPropertyGenerator implements ConstructGenerator {
 			ctx.constraintTracker().recordChainOrder(pair[0], pair[1]);
 			ctx.constraintTracker().recordChainOrder(pair[1], pair[0]);
 			ctx.constraintTracker().mergeEquivalentObjectProperties(pair[0], pair[1]);
+			ctx.constraintTracker().recordRangeEquivalence(pair[0], pair[1]);
 		}
 		return axioms;
 	}

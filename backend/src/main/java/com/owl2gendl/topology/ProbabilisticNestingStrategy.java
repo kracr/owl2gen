@@ -12,7 +12,7 @@ import com.owl2gendl.reasoning.TargetProfile;
  * is exactly as unrealistic as never nesting.
  *
  * <p>Under {@link TargetProfile#EL}, the choice of compound expression is restricted to
- * {@code ObjectIntersectionOf} only — {@code ObjectComplementOf} and {@code ObjectUnionOf} are not legal in
+ * {@code ObjectIntersectionOf} and {@code ObjectSomeValuesFrom} — {@code ObjectComplementOf} and {@code ObjectUnionOf} are not legal in
  * OWL 2 EL, and without this restriction nesting could silently break the profile guarantee a request made,
  * regardless of how carefully the top-level construct selection was filtered.
  */
@@ -47,6 +47,11 @@ public class ProbabilisticNestingStrategy implements NestingStrategy {
 			return ctx.pools().classes().pick(ctx.random());
 		}
 		if (targetProfile == TargetProfile.EL) {
+			// Nesting is embellishment: it must not introduce object properties into a request that has none.
+			if (ctx.pools().objectProperties().size() > 0 && ctx.random().nextBoolean()) {
+				return ctx.dataFactory().getOWLObjectSomeValuesFrom(
+						ctx.pools().objectProperties().pick(ctx.random()), buildClassFiller(ctx, currentDepth + 1));
+			}
 			OWLClassExpression a = buildClassFiller(ctx, currentDepth + 1);
 			OWLClassExpression b = buildDistinctClassFiller(ctx, currentDepth + 1, a);
 			return ctx.dataFactory().getOWLObjectIntersectionOf(a, b);
