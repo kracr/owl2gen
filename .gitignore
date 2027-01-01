@@ -36,3 +36,9 @@ node_modules/
 # Python bytecode cache
 __pycache__/
 *.pyc
+
+# Openllet source cloned to build the patched version (see README)
+backend/openllet-build/
+
+# Written by the backend at run time (reports committed earlier stay tracked)
+backend/diagnostics/

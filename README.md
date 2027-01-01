@@ -12,8 +12,10 @@ have genuine structural complexity rather than being repetitive or arbitrary.
 - [How it works](#how-it-works)
 - [Structure](#structure)
 - [Running](#running)
+- [Using the API directly](#using-the-api-directly)
 - [Configuration](#configuration)
 - [Troubleshooting](#troubleshooting)
+- [Known limitations](#known-limitations)
 - [Deferred / future work](#deferred--future-work)
 
 ## Screenshots
@@ -65,8 +67,12 @@ have genuine structural complexity rather than being repetitive or arbitrary.
 ```
 backend/   Java 17, Spring Boot 3.3, OWL API, Openllet. REST API for generation, reasoning, and metrics.
 frontend/  Vite + React + TypeScript, Mantine UI. Construct picker, structural controls, results dashboard.
-docs/      Architecture and API contract notes.
+Images/    Screenshots used in this README.
+thesis/    Evaluation scripts, results and reference ontologies.
 ```
+
+The root-level `pom.xml`, `mvnw`, `src/` and `target/`, and the `.js`/`.jsx` files in `frontend/src`, belong to the
+2024 version of OWL2Gen. The steps below do not use them: run everything from `backend/` and `frontend/`.
 
 Backend package map (`backend/src/main/java/com/owl2gendl/`):
 
@@ -86,37 +92,99 @@ Backend package map (`backend/src/main/java/com/owl2gendl/`):
 
 ## Running
 
+The first run has three steps: build the patched Openllet (once per machine), start the backend, start the frontend.
+
 ### Requirements
 
-- **JDK 17+**
-- **Node 20.19+ / 22.12+** (the frontend's Vite/TS toolchain requires this; older Node versions will hit
-  `npm warn EBADENGINE` and may fail to build)
-- No system-wide Maven install is required — `backend/mvnw`/`mvnw.cmd` bootstrap their own. **Known caveat**:
-  on Windows, if your user profile path contains a space (e.g. `C:\Users\Jane Doe\`), the wrapper's bootstrap
-  script can fail to launch. If that happens, install Maven directly (e.g. `winget install Apache.Maven`, or
-  download and extract the binary distribution) and use `mvn` instead of `./mvnw`.
+- **Git**
+- **JDK 17 or newer**
+- **Node 20.19+ or 22.12+**
+- **Internet access** on the first run, to download Openllet, Maven and the npm packages
 
-### Backend
+You don't need to install Maven: the wrapper in `backend/` downloads it. The commands below are for macOS, Linux and
+Git Bash. In PowerShell, use `.\mvnw.cmd` in place of `./mvnw`.
+
+On Windows, the wrapper can fail to start if your user folder has a space in its name (e.g. `C:\Users\Jane Doe\`).
+If that happens, install Maven (e.g. `winget install Apache.Maven`) and use `mvn` instead.
+
+### 1. Build the patched Openllet (once)
+
+```
+cd backend
+git clone -c core.autocrlf=false --depth 1 --branch 2.6.5 https://github.com/Galigator/openllet.git openllet-build
+git -C openllet-build apply ../openllet-patch-joincondition-npe.patch
+./mvnw -f openllet-build/pom.xml versions:set "-DnewVersion=2.6.5-owl2gendl-patch1" "-DgenerateBackupPoms=false" "-Denforcer.skip"
+./mvnw -f openllet-build/pom.xml install -pl module-owlapi -am "-DskipTests" "-Denforcer.skip"
+```
+
+This installs Openllet `2.6.5-owl2gendl-patch1` in your local Maven repository (`~/.m2`), where the backend looks for
+it. You can then delete `backend/openllet-build`. `-Denforcer.skip` is needed because Openllet's own build refuses
+Java 12 and newer.
+
+**Why a patch is needed.** OWL2Gen uses Openllet to check that generated ontologies are consistent. The released
+Openllet 2.6.5 can crash with a `NullPointerException` in its rule engine when it compares a data value that is only
+known to exist (for example from `C SubClassOf d some string`) and so has no concrete term. OWL2Gen then can't verify
+an ontology that may be perfectly valid. This is
+[Openllet issue 39](https://github.com/Galigator/openllet/issues/39). The Openllet developers merged a fix in 2021, but
+2.6.5 (2019) is still the latest version on Maven Central. Our patch makes the same one-line change on top of 2.6.5.
+Because that build is not published, each machine has to build it once.
+
+**Known issue in the patch.** It treats two missing terms as equal, although two unknown values need not be the same.
+In rare cases this makes Openllet report a consistent ontology as `INCONSISTENT`. If a result looks wrong, repeat the
+request with the same seed and `"reasoning": {"tier": "HERMIT"}` to get a second opinion.
+
+### 2. Start the backend
 
 ```
 cd backend
 ./mvnw spring-boot:run
 ```
 
-Serves the API on `http://localhost:8080`. OpenAPI docs at `/v3/api-docs`, Swagger UI at `/swagger-ui.html`.
+The API runs on `http://localhost:8080`, with Swagger UI at `/swagger-ui.html` and the OpenAPI description at
+`/v3/api-docs`. Run the tests with `./mvnw test`.
 
-Run tests with `./mvnw test`.
+### 3. Start the frontend
 
-### Frontend
+In a second terminal:
 
 ```
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-Serves the dev UI on `http://localhost:5173`, proxying `/api` requests to the backend. Build for production
-with `npm run build`.
+Open `http://localhost:5173`. Requests to `/api` are passed on to the backend. `npm run build` makes a production build
+in `frontend/dist`.
+
+## Using the API directly
+
+The frontend is optional. With the backend running, start a job:
+
+```
+curl -X POST http://localhost:8080/api/generations \
+  -H "Content-Type: application/json" \
+  -d '{
+    "entityCounts": {"classes": 50, "objectProperties": 15, "dataProperties": 5, "individuals": 10},
+    "constructs": {"SUB_CLASS_OF": 30, "OBJECT_SOME_VALUES_FROM": 30, "OBJECT_INTERSECTION_OF": 10},
+    "variants": ["UNIFORM_RANDOM"],
+    "targetProfile": "EL",
+    "seed": 1
+  }'
+```
+
+The reply contains a `jobId`. Use it to check the status, and to download the ontology once the status is `COMPLETED`:
+
+```
+curl http://localhost:8080/api/generations/<jobId>
+curl -o ontology.owl "http://localhost:8080/api/generations/<jobId>/variants/UNIFORM_RANDOM/ontology?format=RDFXML"
+```
+
+- `constructs`: names are listed by `GET /api/catalog`.
+- `variants`: `UNIFORM_RANDOM`, `PREFERENTIAL`, `CHAIN`, `BALANCED_TREE`.
+- `targetProfile`: `DL` (default) or `EL`.
+- `format`: `RDFXML` (default), `TURTLE`, `OWLXML`, `MANCHESTER`, `FUNCTIONAL`.
+
+Jobs are kept in memory only, so download the ontologies you want to keep.
 
 ## Configuration
 
@@ -134,7 +202,25 @@ environment-specific Spring profile):
 | `default-hierarchy-target-depth` / `default-hierarchy-branching-factor` | 4 / 3 | Hierarchy shape (`h`) when a request's `structure` is omitted or partial |
 | `default-nesting-max-depth` / `default-nesting-probability` | 2 / 0.3 | Axiom nesting (`x`) when a request's `structure` is omitted or partial |
 
+### Reasoners
+
+Openllet is the default everywhere. HermiT is included, and a request can choose it for the final check with
+`"reasoning": {"tier": "HERMIT"}`.
+
+[Konclude](https://github.com/konclude/Konclude) is optional and has to be installed separately. Set its path before
+starting the backend:
+
+| Environment variable | Example | Effect |
+|---|---|---|
+| `OWL2GENDL_REASONING_KONCLUDE_EXECUTABLE` | `/opt/konclude/Binaries/Konclude` | Lets a request use `"tier": "KONCLUDE"` |
+| `OWL2GENDL_REASONING_FALLBACK_ORDER` | `KONCLUDE,OPENLLET` | Order of reasoners for the checks made during "Guarantee consistency" |
+
+List `KONCLUDE` in the fallback order only when the path is set.
+
 ## Troubleshooting
+
+- **`Could not find artifact ...openllet-owlapi:jar:2.6.5-owl2gendl-patch1`**: the patched Openllet isn't in your local
+  Maven repository. Do [step 1](#1-build-the-patched-openllet-once).
 
 - **Frontend can't reach the backend / "Could not load construct catalog"**: confirm the backend is running
   on port 8080 and `frontend/vite.config.ts`'s dev proxy target matches.
@@ -148,8 +234,18 @@ environment-specific Spring profile):
   classpath conflict once surfaced as a `NoClassDefFoundError`, which a `catch (Exception e)` does not catch.
 - **Generation request rejected with 400**: the response body is `{"message": "...", "details": [...]}` —
   common causes are an unknown construct/variant name, a request whose total requested axioms exceed the
-  cap (`RequestValidator.MAX_TOTAL_REQUESTED_AXIOMS`, currently 5000 per request), or a structural parameter
+  cap (`RequestValidator.MAX_TOTAL_REQUESTED_AXIOMS`, currently 1,500,000 per request), or a structural parameter
   outside its validated range.
+
+## Known limitations
+
+- **EL output is not always in OWL 2 EL.** Combining property chains with property ranges, or `ObjectHasSelf` with
+  transitive properties or chains, can break the profile's global restrictions. Check
+  `verification.profileGuaranteeSatisfied` in the result, or the "Requested EL" badge in the results view.
+- **EL mode covers only part of EL.** Existential restrictions are generated only on the right-hand side
+  (`A ⊑ ∃r.B`), never on the left (`∃r.B ⊑ A`). Nested existentials and single-individual nominals are not generated.
+- **Fewer axioms than requested.** When no valid choice is left for a construct, its remaining axioms are skipped
+  without a warning. Compare the counts in the downloaded ontology if exact numbers matter.
 
 ## Deferred / future work
 
@@ -162,5 +258,5 @@ environment-specific Spring profile):
   every pick, which collapses reuse onto one entity rather than forming genuinely sequential chains (A→B→C→D).
   Works correctly (no crash, produces a valid consistent ontology, and is measurably different from the other
   three variants) but doesn't yet produce the "deep chain" shape its name implies.
-- A faster reasoning tier (ELK was evaluated and dropped — see `reasoning/ReasonerTier`'s javadoc; a future
-  option is invoking the Konclude binary as an external process).
+- A faster reasoning tier for EL. ELK was evaluated and dropped because its OWL API wrapper is incompatible with the
+  OWL API version used here (see the comment in `backend/pom.xml`).
